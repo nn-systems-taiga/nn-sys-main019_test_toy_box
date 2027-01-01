@@ -1,0 +1,252 @@
+' Access_Data_Manager_ver0.0「Access_Data_Manager：DB作成用モジュール」
+Option Compare Database
+Option Explicit
+
+' 全テーブル共通の項目
+Private Const COMMON_COLS As String = "CreatedAt DATETIME NOT NULL, CreatedBy TEXT(20) NOT NULL, UpdatedAt DATETIME NOT NULL, UpdatedBy TEXT(20) NOT NULL, RowVersion LONG NOT NULL"
+
+' ---------- テーブル作成 開始 ----------
+Public Sub CreateAllTables()
+    Dim db As DAO.Database
+    Set db = CurrentDb
+
+    ' マスタを作成する
+    db.Execute "CREATE TABLE M_Category (CategoryID COUNTER CONSTRAINT PK_M_Category PRIMARY KEY, CategoryName TEXT(50) NOT NULL, IsActive YESNO, " & COMMON_COLS & ")", dbFailOnError
+    db.Execute "CREATE TABLE M_Region (RegionID COUNTER CONSTRAINT PK_M_Region PRIMARY KEY, RegionName TEXT(50) NOT NULL, IsActive YESNO, " & COMMON_COLS & ")", dbFailOnError
+    db.Execute "CREATE TABLE M_Staff (StaffID COUNTER CONSTRAINT PK_M_Staff PRIMARY KEY, StaffName TEXT(50) NOT NULL, IsActive YESNO, " & COMMON_COLS & ")", dbFailOnError
+    db.Execute "CREATE TABLE M_Product (ProductID COUNTER CONSTRAINT PK_M_Product PRIMARY KEY, ProductName TEXT(50) NOT NULL, CategoryID LONG NOT NULL CONSTRAINT FK_Product_Category REFERENCES M_Category (CategoryID), StandardPrice CURRENCY NOT NULL, IsActive YESNO, " & COMMON_COLS & ")", dbFailOnError
+    db.Execute "CREATE TABLE M_Customer (CustomerID COUNTER CONSTRAINT PK_M_Customer PRIMARY KEY, CustomerName TEXT(50) NOT NULL, RegionID LONG NOT NULL CONSTRAINT FK_Customer_Region REFERENCES M_Region (RegionID), IsActive YESNO, " & COMMON_COLS & ")", dbFailOnError
+    db.Execute "CREATE TABLE M_Target (TargetID COUNTER CONSTRAINT PK_M_Target PRIMARY KEY, TargetMonth DATETIME NOT NULL CONSTRAINT UQ_TargetMonth UNIQUE, TargetAmount CURRENCY NOT NULL, IsActive YESNO, " & COMMON_COLS & ")", dbFailOnError
+
+    ' 受注を作成する
+    db.Execute "CREATE TABLE T_Order (OrderID COUNTER CONSTRAINT PK_T_Order PRIMARY KEY, OrderDate DATETIME NOT NULL, " & _
+        "CustomerID LONG NOT NULL CONSTRAINT FK_Order_Customer REFERENCES M_Customer (CustomerID), " & _
+        "ProductID LONG NOT NULL CONSTRAINT FK_Order_Product REFERENCES M_Product (ProductID), " & _
+        "StaffID LONG NOT NULL CONSTRAINT FK_Order_Staff REFERENCES M_Staff (StaffID), " & _
+        "Quantity LONG NOT NULL, UnitPrice CURRENCY NOT NULL, Status TEXT(10) NOT NULL, [Note] TEXT(200), IsDeleted YESNO, " & COMMON_COLS & ")", dbFailOnError
+    db.Execute "CREATE INDEX IX_Order_Date ON T_Order (OrderDate)", dbFailOnError
+
+    ' 利用者、編集中管理、システム情報を作成する
+    db.Execute "CREATE TABLE M_User (UserID TEXT(20) CONSTRAINT PK_M_User PRIMARY KEY, UserName TEXT(50) NOT NULL, PasswordHash TEXT(128) NOT NULL, Salt TEXT(64) NOT NULL, [Role] TEXT(10) NOT NULL, MustChangePassword YESNO, PasswordChangedAt DATETIME, FailedCount LONG NOT NULL, LockedUntil DATETIME, IsActive YESNO, " & COMMON_COLS & ")", dbFailOnError
+    db.Execute "CREATE TABLE T_EditLock (TableName TEXT(30) NOT NULL, RecordID TEXT(20) NOT NULL, LockToken TEXT(64) NOT NULL, UserID TEXT(20) NOT NULL, PcName TEXT(64) NOT NULL, StartedAt DATETIME NOT NULL, HeartbeatAt DATETIME NOT NULL, CONSTRAINT PK_T_EditLock PRIMARY KEY (TableName, RecordID))", dbFailOnError
+    db.Execute "CREATE TABLE T_System (SystemID LONG CONSTRAINT PK_T_System PRIMARY KEY, SchemaVersion LONG NOT NULL, MaintenanceMode YESNO, MaintenanceBy TEXT(20), MaintenanceAt DATETIME)", dbFailOnError
+
+    ' 備考は空文字を許可する
+    db.TableDefs.Refresh
+    db.TableDefs("T_Order").Fields("Note").AllowZeroLength = True
+
+    ' システム情報の初期行を登録する
+    db.Execute "INSERT INTO T_System (SystemID, SchemaVersion, MaintenanceMode) VALUES (1, 1, False)", dbFailOnError
+
+    Application.RefreshDatabaseWindow
+    MsgBox "テーブルを作成しました。"
+End Sub
+' ---------- テーブル作成 終了 ----------
+
+' ---------- サンプルデータ投入 開始 ----------
+Public Sub InsertSampleData()
+    Dim db As DAO.Database, ws As DAO.Workspace, rs As DAO.Recordset
+    Dim catId(3) As Long, regId(4) As Long, staId(7) As Long
+    Dim prdId(19) As Long, prdPrice(19) As Long, cusId(49) As Long
+    Dim names() As String, prices() As String, pre() As String, suf() As String
+    Dim season() As String, w(3) As Long
+    Dim i As Long, k As Long, n As Long, cnt As Long, total As Long
+    Dim c As Long, p As Long, q As Long, r As Long, days As Long, ago As Long
+    Dim m0 As Date, d As Date, stamp As Date
+    Dim price As Long, sales As Currency, st As String
+
+    If DCount("*", "M_Category") > 0 Or DCount("*", "T_Order") > 0 Then
+        MsgBox "データがあるため中止しました。空のDBで実行してください。"
+        Exit Sub
+    End If
+
+    Set db = CurrentDb
+    Set ws = DBEngine.Workspaces(0)
+    stamp = Now
+
+    ' 同じ月に実行すれば同じ内容になるように乱数を固定する
+    Rnd -1
+    Randomize Year(Date) * 100 + Month(Date)
+
+    On Error GoTo Failed
+    ws.BeginTrans
+
+    ' 分類
+    names = Split("オフィス家具,OA機器,文具・消耗品,防災用品", ",")
+    Set rs = db.OpenRecordset("M_Category", dbOpenDynaset)
+    For i = 0 To 3
+        rs.AddNew
+        rs!CategoryName = names(i)
+        SetCommon rs, stamp
+        catId(i) = rs!CategoryID
+        rs.Update
+    Next
+    rs.Close
+
+    ' 地域
+    names = Split("関東,関西,中部,九州,北海道", ",")
+    Set rs = db.OpenRecordset("M_Region", dbOpenDynaset)
+    For i = 0 To 4
+        rs.AddNew
+        rs!RegionName = names(i)
+        SetCommon rs, stamp
+        regId(i) = rs!RegionID
+        rs.Update
+    Next
+    rs.Close
+
+    ' 担当者
+    names = Split("佐藤 一郎,鈴木 花子,高橋 健,田中 美咲,伊藤 大輔,渡辺 由美,山本 翔,中村 彩", ",")
+    Set rs = db.OpenRecordset("M_Staff", dbOpenDynaset)
+    For i = 0 To 7
+        rs.AddNew
+        rs!StaffName = names(i)
+        SetCommon rs, stamp
+        staId(i) = rs!StaffID
+        rs.Update
+    Next
+    rs.Close
+
+    ' 商品（分類ごとに5件）
+    names = Split("事務デスク,オフィスチェア,会議テーブル,書庫,パーティション,ノートPC,モニター,複合機,プロジェクター,ネットワーク機器,コピー用紙（箱）,ファイルセット,ボールペン（箱）,トナー,ラベル用紙,保存水（箱）,非常食セット,ヘルメット,簡易トイレ,ポータブル電源", ",")
+    prices = Split("28000,19800,45000,32000,15000,128000,24800,198000,86000,18000,2800,1200,900,12800,1600,1800,5400,2600,3800,49800", ",")
+    Set rs = db.OpenRecordset("M_Product", dbOpenDynaset)
+    For i = 0 To 19
+        prdPrice(i) = CLng(prices(i))
+        rs.AddNew
+        rs!ProductName = names(i)
+        rs!CategoryID = catId(i \ 5)
+        rs!StandardPrice = prdPrice(i)
+        SetCommon rs, stamp
+        prdId(i) = rs!ProductID
+        rs.Update
+    Next
+    rs.Close
+
+    ' 顧客（地域の件数に差を付ける）
+    pre = Split("あおば,みどり,ひかり,さくら,つばさ,こもれび,しおかぜ,あかつき,わかば,ほしぞら", ",")
+    suf = Split("商事,工業,物産,サービス,システム", ",")
+    Set rs = db.OpenRecordset("M_Customer", dbOpenDynaset)
+    For i = 0 To 49
+        Select Case i
+            Case 0 To 17: r = 0
+            Case 18 To 29: r = 1
+            Case 30 To 38: r = 2
+            Case 39 To 44: r = 3
+            Case Else: r = 4
+        End Select
+        rs.AddNew
+        rs!CustomerName = pre(i \ 5) & suf(i Mod 5) & "（架空）"
+        rs!RegionID = regId(r)
+        SetCommon rs, stamp
+        cusId(i) = rs!CustomerID
+        rs.Update
+    Next
+    rs.Close
+
+    ' 受注と月別目標（当月を含む直近24か月）
+    season = Split("85,90,135,110,90,95,100,80,115,100,100,110", ",")
+    For k = 0 To 23
+        m0 = DateSerial(Year(Date), Month(Date) - 23 + k, 1)
+        days = Day(DateSerial(Year(m0), Month(m0) + 1, 0))
+        ago = 23 - k
+        cnt = CLng(IIf(k < 12, 118, 132) * CLng(season(Month(m0) - 1)) / 100)
+        sales = 0
+
+        ' 季節に応じて分類の出やすさを変える
+        w(0) = 25: w(1) = 25: w(2) = 35: w(3) = 15
+        If Month(m0) = 3 Or Month(m0) = 4 Then w(0) = w(0) + 20
+        If Month(m0) = 3 Or Month(m0) = 12 Then w(1) = w(1) + 15
+        If Month(m0) = 3 Or Month(m0) = 9 Then w(3) = w(3) + 25
+
+        Set rs = db.OpenRecordset("T_Order", dbOpenDynaset, dbAppendOnly)
+        For n = 1 To cnt
+            ' 平日の日付を選ぶ
+            Do
+                d = DateSerial(Year(m0), Month(m0), 1 + Int(Rnd * days))
+            Loop While Weekday(d, vbMonday) > 5
+
+            ' 分類、商品の順に選ぶ
+            r = Int(Rnd * (w(0) + w(1) + w(2) + w(3)))
+            c = 0
+            Do While r >= w(c)
+                r = r - w(c)
+                c = c + 1
+            Loop
+            p = c * 5 + Int(Rnd * 5)
+
+            ' 価格帯に応じて数量を決める
+            Select Case prdPrice(p)
+                Case Is >= 80000: q = 1 + Int(Rnd * 5)
+                Case Is >= 15000: q = 1 + Int(Rnd * 12)
+                Case Is >= 4000: q = 2 + Int(Rnd * 29)
+                Case Else: q = 5 + Int(Rnd * 56)
+            End Select
+            price = CLng(prdPrice(p) * (0.95 + Rnd * 0.05) / 10) * 10
+
+            ' 経過月数に応じて状態を決める
+            r = Int(Rnd * 100)
+            If r < 5 Then
+                st = "キャンセル"
+            ElseIf ago >= 2 Then
+                st = "完了"
+            ElseIf ago = 1 Then
+                st = IIf(r < 65, "完了", "出荷済")
+            Else
+                st = IIf(r < 65, "受付", "出荷済")
+            End If
+
+            rs.AddNew
+            rs!OrderDate = d
+            rs!CustomerID = cusId(Int(Rnd * 50))
+            rs!ProductID = prdId(p)
+            rs!StaffID = staId(Int(Rnd * 8))
+            rs!Quantity = q
+            rs!UnitPrice = price
+            rs!Status = st
+            rs!IsDeleted = False
+            rs!CreatedAt = d
+            rs!CreatedBy = "SYSTEM"
+            rs!UpdatedAt = d
+            rs!UpdatedBy = "SYSTEM"
+            rs!RowVersion = 1
+            rs.Update
+
+            If st <> "キャンセル" Then sales = sales + CCur(q) * price
+            total = total + 1
+        Next
+        rs.Close
+
+        ' 実績の前後に目標を置く
+        Set rs = db.OpenRecordset("M_Target", dbOpenDynaset)
+        rs.AddNew
+        rs!TargetMonth = m0
+        rs!TargetAmount = CLng(sales * (0.92 + Rnd * 0.18) / 10000) * 10000
+        SetCommon rs, stamp
+        rs.Update
+        rs.Close
+    Next
+
+    ws.CommitTrans
+    MsgBox "投入しました。受注：" & total & "件"
+    Exit Sub
+
+Failed:
+    Dim msg As String
+    msg = Err.Number & "：" & Err.Description
+    ws.Rollback
+    MsgBox "投入を取り消しました。" & vbCrLf & msg
+End Sub
+
+' マスタの共通項目を設定する
+Private Sub SetCommon(rs As DAO.Recordset, ByVal stamp As Date)
+    rs!IsActive = True
+    rs!CreatedAt = stamp
+    rs!CreatedBy = "SYSTEM"
+    rs!UpdatedAt = stamp
+    rs!UpdatedBy = "SYSTEM"
+    rs!RowVersion = 1
+End Sub
+' ---------- サンプルデータ投入 終了 ----------
+
+

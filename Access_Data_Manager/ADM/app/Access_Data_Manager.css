@@ -1,0 +1,181 @@
+﻿/* Access_Data_Manager_ver0.0「Access_Data_Manager：見た目」 */
+
+/* ------------------------------------------------------------------------------------------------------------------------------------------------ */
+/* 基本指定 開始 */
+/* ------------------------------------------------------------------------------------------------------------------------------------------------ */
+:root { --bg: #f4f6f8; --panel: #ffffff; --text: #1f2933; --line: #cbd2d9; --main: #1f5f99; --main-text: #ffffff; } /* 基本の色 */
+:root { --danger: #b3261e; --ok-bg: #e3f4e8; --error-bg: #fdecea; --warn-bg: #fff4ce; } /* 状態の色 */
+:root { --chart-1: #4f7df3; --chart-2: #22b8a6; --chart-3: #f59e4b; --chart-4: #ec6a8c; --chart-5: #8b6ff0; --chart-6: #3fb3e8; --chart-7: #8bbf4a; --chart-8: #94a3b8; } /* グラフの色 */
+:root { --chart-height: 320px; } /* グラフの高さ（JSの CHART_HEIGHT_PX と合わせる） */
+* { box-sizing: border-box; } /* 寸法に枠と余白を含める */
+[hidden] { display: none !important; } /* hidden属性を他の表示指定より優先させるため */
+body { margin: 0; padding-bottom: 48px; background: var(--bg); color: var(--text); font-family: "Yu Gothic UI", "Meiryo", sans-serif; } /* 画面全体 */
+h1, h2, h3 { font-weight: bold; } /* 見出し */
+h1 { margin: 0; font-size: 1.2rem; } /* アプリ名 */
+h2 { margin: 0 0 12px; font-size: 1.15rem; } /* 画面名 */
+h3 { margin: 20px 0 8px; font-size: 1rem; } /* 小見出し */
+input, select, textarea, button { font: inherit; color: inherit; } /* 部品の文字 */
+/* ------------------------------------------------------------------------------------------------------------------------------------------------ */
+/* 基本指定 終了 */
+/* ------------------------------------------------------------------------------------------------------------------------------------------------ */
+
+/* ------------------------------------------------------------------------------------------------------------------------------------------------ */
+/* 全体配置 開始 */
+/* ------------------------------------------------------------------------------------------------------------------------------------------------ */
+.app-header { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 10px 16px; background: var(--main); color: var(--main-text); } /* 上部 */
+.main-menu { display: flex; flex-wrap: wrap; gap: 4px; } /* メニュー */
+.main-menu button { background: transparent; color: var(--main-text); border-color: transparent; } /* メニューのボタン */
+.main-menu button:hover, .main-menu button.is-active { background: var(--panel); color: var(--main); } /* 選択中の画面 */
+.view { margin: 16px; padding: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; } /* 各画面 */
+.view.narrow { max-width: 520px; margin: 16px auto; } /* 入力中心の画面 */
+.status-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 20px; padding: 6px 16px; background: var(--panel); border-top: 1px solid var(--line); font-size: 0.85rem; } /* 下部の状態表示（表の固定列より手前に出す） */
+/* ------------------------------------------------------------------------------------------------------------------------------------------------ */
+/* 全体配置 終了 */
+/* ------------------------------------------------------------------------------------------------------------------------------------------------ */
+
+/* ------------------------------------------------------------------------------------------------------------------------------------------------ */
+/* 入力部品 開始 */
+/* ------------------------------------------------------------------------------------------------------------------------------------------------ */
+.field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; } /* 項目名と入力欄 */
+.field.check { flex-direction: row; align-items: center; } /* チェック項目 */
+.filter { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 0 12px; align-items: end; } /* 条件欄 */
+.field-group { display: contents; } /* JSで追加する項目を条件欄に並べる */
+.filter .actions { grid-column: 1 / -1; } /* 条件欄のボタンは1行使う */
+input, select, textarea { width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); } /* 入力欄 */
+input[type="checkbox"] { width: auto; } /* チェックボックス */
+.toolbar select { width: auto; } /* 操作列の選択欄 */
+button { padding: 6px 14px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); cursor: pointer; } /* ボタン */
+button.primary { background: var(--main); color: var(--main-text); border-color: var(--main); } /* 主な操作 */
+button.danger { color: var(--danger); border-color: var(--danger); } /* 削除などの操作 */
+button:disabled { opacity: 0.5; cursor: default; } /* 無効状態 */
+.actions, .toolbar, .pager { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; } /* ボタンの並び */
+.pager { justify-content: center; } /* ページ送り */
+.amount { text-align: right; font-size: 1.2rem; } /* 自動計算の金額 */
+/* ------------------------------------------------------------------------------------------------------------------------------------------------ */
+/* 入力部品 終了 */
+/* ------------------------------------------------------------------------------------------------------------------------------------------------ */
+
+/* ------------------------------------------------------------------------------------------------------------------------------------------------ */
+/* 表と数値カード 開始 */
+/* ------------------------------------------------------------------------------------------------------------------------------------------------ */
+.table-wrap { overflow-x: auto; } /* 横に長い表 */
+table { width: 100%; border-collapse: collapse; font-size: 0.9rem; } /* 表 */
+th, td { padding: 6px 8px; border: 1px solid var(--line); white-space: nowrap; } /* セル */
+th { background: var(--bg); font-weight: normal; } /* 見出しセル */
+td.number { text-align: right; } /* 数値セル */
+tr.is-deleted { opacity: 0.6; } /* 削除済みの行 */
+.sort-button { width: 100%; padding: 0; border: 0; background: transparent; } /* 並べ替え */
+.sort-button[data-order="asc"]::after { content: " ▲"; } /* 昇順 */
+.sort-button[data-order="desc"]::after { content: " ▼"; } /* 降順 */
+.card-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin: 0; } /* カードの並び */
+.card { padding: 12px; border: 1px solid var(--line); border-radius: 6px; } /* 数値カード */
+.card dt { font-size: 0.85rem; } /* カードの項目名 */
+.card dd { margin: 4px 0 0; font-size: 1.6rem; text-align: right; } /* カードの値 */
+@media screen { /* 画面表示だけに効かせ、印刷には影響させない */
+    .table-wrap:has(> #summaryTable) { max-height: 70vh; overflow: auto; } /* 横スクロールバーを画面内に出す */
+    #summaryTable { border-collapse: separate; border-spacing: 0; border-top: 1px solid var(--line); border-left: 1px solid var(--line); } /* 固定した枠線がずれないようにする */
+    #summaryTable th, #summaryTable td { border-width: 0 1px 1px 0; } /* 枠線の二重表示を防ぐ */
+    #summaryTable td { background: var(--panel); } /* 固定したセルの下が透けないようにする */
+    #summaryTable thead th { position: sticky; top: 0; z-index: 2; } /* 見出し行を固定する */
+    #summaryTable :is(th, td):first-child { position: sticky; left: 0; z-index: 1; } /* 左端の列を固定する */
+    #summaryTable :is(th, td):last-child { position: sticky; right: 0; z-index: 1; } /* 右端の合計列を固定する */
+    #summaryTable tbody tr:last-child td { position: sticky; bottom: 0; z-index: 2; background: var(--bg); } /* 合計行を固定する */
+    #summaryTable thead th:is(:first-child, :last-child), #summaryTable tbody tr:last-child td:is(:first-child, :last-child) { z-index: 3; } /* 四隅を最前面にする */
+}
+
+/* ------------------------------------------------------------------------------------------------------------------------------------------------ */
+/* 表と数値カード 終了 */
+/* ------------------------------------------------------------------------------------------------------------------------------------------------ */
+
+/* ------------------------------------------------------------------------------------------------------------------------------------------------ */
+/* グラフ 開始 */
+/* ------------------------------------------------------------------------------------------------------------------------------------------------ */
+.chart { width: 100%; min-height: var(--chart-height); margin: 8px 0; } /* グラフの領域 */
+.chart svg { display: block; width: 100%; height: var(--chart-height); overflow: visible; } /* グラフ本体 */
+.chart text { fill: var(--text); font-size: 12px; } /* グラフの文字 */
+.chart .tick { opacity: 0.65; } /* 目盛りと項目名 */
+.chart .axis { stroke: var(--line); stroke-dasharray: 2 4; opacity: 0.8; } /* 目盛り線 */
+.chart .target { fill: none; stroke: var(--danger); stroke-width: 2; stroke-dasharray: 6 4; } /* 目標の線 */
+.chart .target-dot { fill: var(--panel); stroke: var(--danger); stroke-width: 2; } /* 目標の点 */
+.chart .clickable { cursor: pointer; } /* 明細を表示できる部分 */
+.chart .bar:hover, .chart .slice:hover, .chart .dot:hover { filter: brightness(1.12); } /* 指している部分 */
+.chart .series-1 { fill: var(--chart-1); } /* 系列1 */
+.chart .stop-1 { stop-color: var(--chart-1); } /* 系列1のグラデーション */
+.chart .series-2 { fill: var(--chart-2); } /* 系列2 */
+.chart .stop-2 { stop-color: var(--chart-2); } /* 系列2のグラデーション */
+.chart .series-3 { fill: var(--chart-3); } /* 系列3 */
+.chart .stop-3 { stop-color: var(--chart-3); } /* 系列3のグラデーション */
+.chart .series-4 { fill: var(--chart-4); } /* 系列4 */
+.chart .stop-4 { stop-color: var(--chart-4); } /* 系列4のグラデーション */
+.chart .series-5 { fill: var(--chart-5); } /* 系列5 */
+.chart .stop-5 { stop-color: var(--chart-5); } /* 系列5のグラデーション */
+.chart .series-6 { fill: var(--chart-6); } /* 系列6 */
+.chart .stop-6 { stop-color: var(--chart-6); } /* 系列6のグラデーション */
+.chart .series-7 { fill: var(--chart-7); } /* 系列7 */
+.chart .stop-7 { stop-color: var(--chart-7); } /* 系列7のグラデーション */
+.chart .series-8 { fill: var(--chart-8); } /* 系列8 */
+.chart .stop-8 { stop-color: var(--chart-8); } /* 系列8のグラデーション */
+.chart .line { fill: none; stroke-width: 3; stroke-linecap: round; } /* 折れ線 */
+.chart .line.series-1 { stroke: var(--chart-1); } /* 折れ線の系列1 */
+.chart .line.series-2 { stroke: var(--chart-2); } /* 折れ線の系列2 */
+.chart .line.series-3 { stroke: var(--chart-3); } /* 折れ線の系列3 */
+.chart .line.series-4 { stroke: var(--chart-4); } /* 折れ線の系列4 */
+.chart .line.series-5 { stroke: var(--chart-5); } /* 折れ線の系列5 */
+.chart .line.series-6 { stroke: var(--chart-6); } /* 折れ線の系列6 */
+.chart .line.series-7 { stroke: var(--chart-7); } /* 折れ線の系列7 */
+.chart .line.series-8 { stroke: var(--chart-8); } /* 折れ線の系列8 */
+.chart .dot { stroke: var(--panel); stroke-width: 2; } /* 折れ線の点 */
+.chart .slice { stroke: var(--panel); stroke-width: 2; } /* ドーナツの区切り */
+.chart .center-label { font-size: 13px; opacity: 0.65; } /* 中央の見出し */
+.chart .center-value { font-size: 26px; font-weight: bold; } /* 中央の合計 */
+.chart .tip { pointer-events: none; } /* 吹き出しはカーソルを遮らない */
+.chart .tip-box { fill: var(--text); opacity: 0.92; } /* 吹き出しの背景 */
+.chart .tip-text { fill: var(--panel); } /* 吹き出しの文字 */
+.chart .animate .plot { transform-box: fill-box; transform-origin: 50% 100%; animation: grow-y 0.6s ease-out; } /* 縦棒の動き */
+.chart .animate .plot-h { transform-box: fill-box; transform-origin: 0 50%; animation: grow-x 0.6s ease-out; } /* 横棒の動き */
+.chart .animate .line { stroke-dasharray: 1; animation: draw 0.7s ease-out; } /* 折れ線の動き */
+.chart .animate .area, .chart .animate .dot { animation: fade 0.9s ease-in; } /* 塗りと点の動き */
+.chart .animate .donut { transform-box: fill-box; transform-origin: center; animation: pop 0.6s ease-out; } /* ドーナツの動き */
+@keyframes grow-y { from { transform: scaleY(0); } } /* 下から伸びる */
+@keyframes grow-x { from { transform: scaleX(0); } } /* 左から伸びる */
+@keyframes draw { from { stroke-dashoffset: 1; } } /* 線を引く */
+@keyframes fade { from { opacity: 0; } } /* 徐々に表示する */
+@keyframes pop { from { opacity: 0; transform: scale(0.85) rotate(-20deg); } } /* 回りながら表示する */
+@media (prefers-reduced-motion: reduce) { .chart svg * { animation: none !important; } } /* 動きを減らす設定を優先する */
+@media print { .chart svg * { animation: none !important; } .chart .tip { display: none; } } /* 印刷は完成した形にする */
+/* ------------------------------------------------------------------------------------------------------------------------------------------------ */
+/* グラフ 終了 */
+/* ------------------------------------------------------------------------------------------------------------------------------------------------ */
+
+/* ------------------------------------------------------------------------------------------------------------------------------------------------ */
+/* 通知と確認 開始 */
+/* ------------------------------------------------------------------------------------------------------------------------------------------------ */
+.notice { position: sticky; top: 0; z-index: 10; padding: 10px 16px; background: var(--ok-bg); border-bottom: 1px solid var(--line); } /* 成功の通知 */
+.notice.is-error { background: var(--error-bg); color: var(--danger); } /* 失敗の通知 */
+.lock-info { padding: 8px 12px; background: var(--warn-bg); border-radius: 4px; } /* 編集中の表示 */
+dialog { min-width: 320px; max-width: 90vw; border: 1px solid var(--line); border-radius: 6px; } /* 確認画面 */
+dialog p { white-space: pre-line; } /* 確認内容の改行を表示する */
+/* ------------------------------------------------------------------------------------------------------------------------------------------------ */
+/* 通知と確認 終了 */
+/* ------------------------------------------------------------------------------------------------------------------------------------------------ */
+
+/* ------------------------------------------------------------------------------------------------------------------------------------------------ */
+/* 印刷 開始 */
+/* ------------------------------------------------------------------------------------------------------------------------------------------------ */
+@media print {
+    @page { size: A4 landscape; margin: 10mm; } /* 列の多い表のため横向きにする */
+    .app-header, .status-bar, .notice, .filter, .toolbar, .pager, .actions, .no-print, td:has(button) { display: none !important; } /* 操作部分は画面指定より優先して隠す */
+    body { padding: 0; background: var(--panel); } /* 背景を白にする */
+    .view { max-width: none; margin: 0; padding: 0; border: 0; } /* 用紙幅を使う */
+    .chart, svg { print-color-adjust: exact; break-inside: avoid; } /* 色を保ち途中で切らない */
+    .table-wrap { overflow: visible; } /* 表を隠さない */
+    table { font-size: 7.5pt; } /* 用紙に合わせて文字を小さくする */
+    th, td { padding: 1px 3px; } /* セルの余白を詰める */
+    #summaryTable tbody { break-inside: avoid; } /* 段の途中で改ページしない */
+    #summaryTable { table-layout: fixed; } /* 段ごとの列幅をそろえる */
+    #summaryTable th { white-space: normal; overflow-wrap: anywhere; } /* 長い見出しは折り返す */
+    #summaryTable tr.gap td { height: 16px; padding: 0; border: 0; } /* 段の間隔 */
+}
+/* ------------------------------------------------------------------------------------------------------------------------------------------------ */
+/* 印刷 終了 */
+/* ------------------------------------------------------------------------------------------------------------------------------------------------ */

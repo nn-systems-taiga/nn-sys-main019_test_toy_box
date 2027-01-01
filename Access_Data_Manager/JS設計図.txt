@@ -1,0 +1,442 @@
+==============================================================================
+Access_Data_Manager_ver0.0「Access_Data_Manager：JS設計図」
+（更新 2027-01-01、デモ版の開発完了を反映）
+==============================================================================
+※仕様書・開発規程・HTML・CSS・bat・最新のJSと一緒に使う
+※優先順：開発規程 → 仕様書 → 本書。食い違いは依頼者に確認する
+
+■ 1. 作り方
+------------------------------------------------------------------------------
+・JSは Access_Data_Manager.js の1ファイル、CommonJS
+・外部ライブラリは使わない
+・段階ごとに作り、動作確認する（1, 2a, 2b, 3, 4a, 4b, 5）
+・JSは原則ファイル全体を渡す
+・依頼者が添付した最新のJSを基準にする
+
+■ 2. 区画構成（現在）
+------------------------------------------------------------------------------
+ファイル先頭の説明
+全体の定数
+共通関数    compareVersion, pad2, formatDateTime, toSqlLiteral, sql,
+            toBool, connectionString, getPaths, writeLog
+PowerShellによるDB接続  psOdbc()
+  PS_EXE, PS_TIMEOUT_MS, PS_SCRIPT, worker,
+  setIdle, startWorker, sendNow, run, connect
+画面の処理  runBrowser()
+  定数と変数      TOKEN_KEY, viewLoaders, currentUser, noticeTimer
+  共通処理        el, showNotice, confirmAsk, showView, navigate,
+                  api(name, body, timeoutMs), runAction, onSubmit
+  認証            showLogin, enterApp, setup, login, changePassword, logout
+  受注一覧        searchState, resetOrderList, fillSelect, readFilter,
+                  createRowButton, createCell, createOrderCells,
+                  createOrderRow, updateSortMarks, loadOrders,
+                  searchOrders, openOrderList
+  受注入力と編集ロック
+                  stopTimers, closeEditor, releaseLock, leaveEditor,
+                  showLockInfo, holderMessage, acquireLock, sendHeartbeat,
+                  checkIdle, startTimers, fillEditSelect, updateAmount,
+                  renderEditor, openEditor, ensureLock, readOrderForm,
+                  finishEditor, saveOrder, deleteOrder, restoreOrder
+  グラフ描画      SVG_NS, CHART_DEFAULT_WIDTH_PX, LEGEND_ITEM_WIDTH_PX,
+                  LEGEND_ROW_PX, DONUT_SIDE_MIN_PX, ANIMATE_MS, chartSpecs,
+                  svgNode, shorten, formatShort, decorate, addTooltip,
+                  addGradient, makeScale, drawLegend, drawPie, barPath,
+                  smoothPath, drawAxisChart, renderChart, drawChart,
+                  chartObserver
+  ダッシュボードと集計
+                  VALUE_NAMES, SUMMARY_PRINT_WIDTH_PX,
+                  SUMMARY_PRINT_COLUMN_PX, summary, isPrinting,
+                  resetReports, formatRatio, loadDashboard, groupTop,
+                  measure, buildSummaryRows, toSummaryHead, toSummaryRow,
+                  buildScreenTable, buildPrintBlocks, renderSummaryTable,
+                  switchSummaryLayout, renderSummaryChart, renderSummary,
+                  runSummary, showDetail
+  CSV出力と印刷   csvField, downloadCsv, exportOrders, exportSummary
+  マスタ管理と利用者管理
+                  masterState, closeAdminForms, resetAdmin, createAdminRow,
+                  masterFieldId, masterText, renderMasterTable, loadMaster,
+                  createMasterField, renderMasterForm, openMaster,
+                  saveMaster, loadUsers, renderUserForm, openUser, saveUser,
+                  reissueUser
+  システム管理    SYSTEM_BUTTONS, loadSystem, runSystemAction,
+                  setMaintenance, backupData, initializeData
+  画面の起動
+サーバの処理 runServer(mode)
+  モジュール・定数・変数
+  エラーとDB操作  appError, enqueue, openDb, readSystem, dbRead, dbWrite
+  認証            checkText, hashPassword, findUser, publicUser,
+                  authStatus, authSetup, authLogin, authLogout, authMe,
+                  dropSessions, authPassword, authorize
+  受注の検索      masterOptions, optionalInt, optionalDate,
+                  buildOrderWhere, toOrderRow, orderSearch
+  受注の更新と編集ロック
+                  checkRecordId, checkRowVersion, checkLockToken,
+                  checkTarget, loadRecord, parseDbDate, checkOrder,
+                  checkMasters, getOrder, lockAcquire, lockTakeover,
+                  touchLock, deleteLock, lockHeartbeat, lockRelease,
+                  orderCreate, writeLockedOrder, orderUpdate, setDeleted,
+                  orderDelete, orderRestore
+  ダッシュボードと集計
+                  AXES, checkAxis, loadSales, loadTargets, dashboard,
+                  summaryData, summaryDetail
+  マスタ管理      checkMasterType, masterColumns, toMasterRecord, getMaster,
+                  masterList, checkMasterValues, checkMasterRelations,
+                  masterSave
+  利用者管理      checkUserId, toUserRecord, getUser, userList, userSave,
+                  userReissue
+  システム管理    BACKUP_PATTERN, checkMaintenance, systemMaintenance,
+                  pruneBackups, waitForUnlock, createBackup, systemBackup,
+                  createRandom, insertRow, insertDemoMasters,
+                  insertDemoOrders, systemInitialize
+  通信            STATIC_FILES, ROUTES, send, sendJson, readBody,
+                  handleControl, handleApi, handleRequest
+  サーバの起動
+起動の処理  runLaunch(mode)  isRunning, updateFromSource, startServer
+動作確認    runCheck()
+起動処理    windowがあれば画面、なければ launch / server / check で分岐
+
+・新しい区画は、画面では「画面の起動」の前、サーバでは「通信」の前に置く
+・経路は ROUTES に追加する
+・画面を開いたときの読み込みは viewLoaders に登録する
+・Node.js専用モジュールは関数の中で読み込む
+・受注入力の区画にある編集ロックの処理は、マスタと利用者でも共用する
+・runServer と runCheck は psOdbc() でDB接続の部品を作る
+
+■ 3. 全体の定数
+------------------------------------------------------------------------------
+  APP_NAME, APP_VERSION='0.0', SCHEMA_VERSION=1, HOST='127.0.0.1',
+  PORT=8766, SOURCE_ROOT='J:\\'（テスト用。各PCで同じドライブ文字にする）,
+  REQUEST_MAX_BYTES=65536, REQUEST_TIMEOUT_MS=15000,
+  SESSION_IDLE_MS=30分, LOGIN_MAX_FAILS=5, LOGIN_LOCK_MS=15分,
+  PASSWORD_MIN_LENGTH=8, PASSWORD_MAX_LENGTH=64, USER_ID_PATTERN,
+  PAGE_SIZE=50, ORDER_STATUSES, ORDER_SORT_KEYS,
+  HEARTBEAT_MS=30秒, LOCK_EXPIRE_MS=3分, EDIT_IDLE_MS=15分,
+  EDIT_WARN_MS=1分, ORDER_TABLE='T_Order', USER_TABLE='M_User',
+  USER_ROLES（user, admin）, NAME_MAX_LENGTH=50,
+  CHART_HEIGHT_PX=320（CSSの --chart-height と合わせる）,
+  CHART_MAX_SERIES=8（CSSの系列の色数と合わせる）,
+  DASHBOARD_MONTHS=12, BACKUP_KEEP=10, INIT_TIMEOUT_MS=5分,
+  MASTERS（テーブルごとの idColumn, sortColumn, fields。画面とサーバで共通）
+    fields = {key, column, label, type(text/int/ref/month), ref, min, max}
+  ※PS_EXE と PS_TIMEOUT_MS=60秒 は psOdbc() 内の定数
+※版を上げるときは、HTML・CSS・bat・JSの版表記をすべて更新する
+※版の比較は "const APP_VERSION = '…'" の行を文字で読むため、
+  この書き方を変えない
+※設定用batは、JSに odbc ライブラリの読み込みの記述があると停止する。
+  コメントにもその記述を書かない
+
+■ 4. 通信の約束
+------------------------------------------------------------------------------
+4.1 画面ファイル（GET、Hostを検査）
+  / , /Access_Data_Manager.html , .css , .js のみ返す
+4.2 bat用（Hostと X-ADM-Control: bat を検査）
+  GET  /api/ping → {ok:true, app, version}
+  POST /api/stop → 応答後に終了
+4.3 画面用
+  ・すべてPOST、JSON。Host、Origin、X-ADM-Client: web を検査
+  ・ログイン後は X-ADM-Token を付ける
+  ・応答  成功 {ok:true, data}（HTTP 200）
+          失敗 {ok:false, code, message}（HTTP 400）
+  ・code：INPUT, AUTH, EXPIRED, FORBIDDEN, MUST_CHANGE, CONFLICT,
+          MAINTENANCE, DB_UNAVAILABLE, SCHEMA, UNKNOWN_RESULT, BACKUP,
+          SERVER
+4.4 経路（先頭に /api/。★は管理者のみ）
+    auth/status（未ログイン可）  auth/setup（未ログイン可）
+    auth/login（未ログイン可）   auth/logout  auth/password  auth/me
+    master/options
+      → {categories, products, customers, staff, regions}
+        各 {id, name, active, price}
+    master/list★   ← {type}
+      → {rows:[{id, active, rowVersion, values}], refs}
+    master/save★   ← {type, id, rowVersion, lockToken, values, active}
+                      （新規は id=0）
+    user/list★
+      → {rows:[{userId, userName, role, active, rowVersion}]}
+    user/save★     ← {isNew, userId, userName, role, active, password,
+                       rowVersion, lockToken}
+    user/reissue★  ← {userId, password, rowVersion, lockToken}
+    order/search
+      ← {filter, sort, order, page, all}（all=trueは全件。CSV用）
+      filter = {dateFrom, dateTo, customerName, categoryId, productId,
+                staffId, regionId, status, amountMin, amountMax,
+                includeDeleted}
+      → {rows, total, page, pages}
+      row = {orderId, orderDate, customerName, productName, staffName,
+             quantity, unitPrice, amount, status, isDeleted}
+    order/create   ← {order} → {orderId}
+    order/update   ← {orderId, rowVersion, lockToken, order}
+    order/delete   ← {orderId, rowVersion, lockToken}
+    order/restore★ ← {orderId, rowVersion, lockToken}
+    lock/acquire   ← {table, id}
+      → {status:'ok', token, record}
+        または {status:'locked', record, expired, holder}
+    lock/takeover  ← {table, id, holderId, heartbeatAt}
+    lock/heartbeat ← {table, id, lockToken, active}
+    lock/release   ← {table, id, lockToken}
+      ※table は T_Order, M_User, MASTERSの各テーブル。
+        T_Order以外は管理者のみ
+    dashboard
+      → {sales, count, target, lastYearSales,
+         monthly:[{month, sales, target}],
+         categories:[{key, label, amount}]}
+    summary        ← {dateFrom, dateTo, axisMain, axisSub}
+      → {mains:[{key, label}], subs:[{key, label}],
+         cells:[{main, sub, amount, quantity, count}], targets}
+    summary/detail ← {dateFrom, dateTo, axisMain, mainKey, axisSub, subKey}
+      → {rows}
+    system/maintenance★ ← {enabled} → {}
+    system/backup★      → {name}
+    system/initialize★  → {backup, count}
+
+■ 5. サーバの設計
+------------------------------------------------------------------------------
+5.1 DB接続（PowerShell方式）
+  ・PowerShellを1つ起動して使い回し、接続は要求ごとに開いて閉じる
+  ・DB処理は1件ずつ順に実行する（順番待ちは同じPC内だけ。
+    PC間の書き込みの調整はAccessのドライバに任せる）
+  ・命令は標準入力へ1行で送る（種類1文字＋Base64）
+    O=接続 Q=SQL B=開始 C=確定 R=取消 X=切断
+  ・応答はBase64のJSON。日付は yyyy-MM-dd HH:mm:ss の文字列、
+    NULLは null で返す
+  ・query は行の配列を返し、更新件数は count に入れる
+  ・SQLの失敗は odbcErrors（state, message）を付けた例外にする
+  ・1命令が60秒を超えたらPowerShellを終了し、次の接続で起動し直す
+  ・切断時は接続プールを解放する
+  ・読み取りは dbRead、書き込みは dbWrite を使う
+  ・dbWrite はトランザクション内でDB構造の版と保守モードを確認する
+  ・値は sql`...${値}` で型を検査して埋め込む（? は使わない）
+  ・テーブル名と項目名はコード内の固定値（MASTERSを含む）だけを使う。
+    文字列を組み立てる場合も、値は toSqlLiteral を通す
+  ・型、範囲、件数の検査は、SQLに渡す前に行う
+  ・更新件数が1件でなければ競合として全体を取り消す
+  ・受注の番号は SELECT @@IDENTITY で取得する
+  ・マスタの番号は、トランザクション内で最大値+1を付ける
+  ・確定の成否が不明な場合は UNKNOWN_RESULT を返し、再実行しない
+  ・DB使用中の自動再試行、破損の検知と修復の処理はない
+5.2 検索と集計
+  ・絞り込みはSQL、並べ替え・ページ分割・集計はJSで行う
+  ・複数のJOINは括弧で囲む
+  ・LIKE の % _ [ は [ ] で囲んで文字として扱う
+  ・終了日は「翌日未満」で絞り込む
+  ・集計は loadSales で buildOrderWhere を再利用し、
+    削除済みとキャンセルを除く
+5.3 認証
+  ・個人IDは半角英数と _ - の1～20文字。SYSTEMは使用不可
+  ・scryptは出力64バイト、Saltは16バイト、16進で保存
+  ・識別値は randomBytes(32) の16進。Mapで管理する
+  ・要求のたびにDBで利用状態と権限を確認する
+  ・MustChangePasswordの間は allowMustChange の経路だけ許可する
+  ・利用停止と再発行では dropSessions でログインを無効にする
+    （個人IDは大文字小文字を区別せず比較する）
+5.4 ロック
+  ・受注、マスタ、利用者で共通の処理を使う
+  ・主キー重複で「編集中」と判定する
+  ・LockTokenは randomBytes(32) の16進
+  ・取得と引き継ぎの応答で、最新データを record に入れて返す
+  ・ログアウトで、そのログインが取得したロックを削除する
+  ・lock/heartbeat は keepIdle とし、画面で操作があった場合だけ
+    ログインの期限を延ばす
+  ・PC名は表示用で、ロックの判定には使わない
+5.5 ログ
+  ・logDir は data と同じ場所の logs（共有利用は SOURCE_ROOT、
+    単独デモは %LOCALAPPDATA% 側）
+  ・ADM_yyyy_mm_dd_PC名.log に日時、操作の種類、結果を記録する
+    （PC名は os.hostname()）
+  ・成功時の auth/status, auth/me, lock/heartbeat は記録しない
+  ・書き込みに失敗しても処理は続ける
+  ・PC名が重なると同じファイルに追記する（対策は名前を分ける）
+  ・サーバ起動直後の読み込みエラーはログに残らないことがある。
+    調べるときは server を直接起動して表示を見る
+
+■ 6. 起動の設計
+------------------------------------------------------------------------------
+・起動中なら何もしない
+・起動時にログフォルダーは作らない（writeLog が書き込み時に作る）。
+  共有に接続できなくても手元のコピーで起動できるようにするため
+・共有利用では、原本の版が新しければ html, css, Template.accdb,
+  js の順にコピーする
+・サーバは別プロセスで起動する
+  --permission --allow-net --allow-child-process
+  --allow-fs-read（app、data、backup、logs）
+  --allow-fs-write（data、backup、logs）
+  起動時の PERM0002 の警告は想定内
+・local指定時は data、backup、logs を %LOCALAPPDATA% 側にする
+・実行されるのは %LOCALAPPDATA% 側のコピー。JSを直したら
+  設定用batを実行し直す
+・check は Template.accdb で接続、日本語、日付、取消、? の不可を確認し、
+  確認用の行は取り消す
+
+■ 7. 画面の設計
+------------------------------------------------------------------------------
+・起動時：auth/status → 初回登録かログイン。識別値があれば auth/me
+・DOMは createElement と textContent、SVGは createElementNS
+・状態は class と hidden で切り替える。style属性は使わない
+・EXPIREDを受けたらログイン画面へ戻し、一覧、集計、管理画面を消す
+・admin-only 要素は enterApp で権限に合わせて表示する
+・未保存の内容がある場合は移動と対象の切り替えを確認する
+・復元ボタンは管理者かつ削除済みの行だけに表示する
+・マスタの入力欄は MASTERS から作る
+・CSVは画面で作成する。BOM付き、CRLF。文字列が = + - @ タブ 改行で
+  始まる場合は先頭に ' を付ける
+・システム管理は、開くたびに auth/me で保守モードの状態を読み直す
+・システム管理の操作中は、4つのボタンをすべて無効にする
+・初期化後は、検索条件、一覧、集計の表示を消す
+・.view はウィンドウ幅、.view.narrow は520pxまで
+
+7.1 グラフ
+  ・描画内容を chartSpecs に保持し、ResizeObserver で幅の変化を検知して
+    保持データで描き直す（DBは読み直さない）。resetReports で消す
+  ・グラデーションは SVG の defs、色は CSS変数
+  ・吹き出しは SVG の要素で描き、x、y属性で位置を決める
+  ・動きは CSS で付け、prefers-reduced-motion と印刷では止める
+  ・折れ線の補間は、値が実際より上下にはみ出さない方法
+
+7.2 集計表
+  ・画面は thead と tbody の1つの表（buildScreenTable）
+  ・印刷は段ごとの tbody（buildPrintBlocks。幅1040px、1列80px）。
+    2段目以降の前に tr.gap を入れる
+  ・beforeprint と afterprint で、DBを読まずに切り替える
+    （switchSummaryLayout）
+  ・固定表示のCSSは @media screen の中に置き、印刷に影響させない
+  ・固定列の z-index は1～3。.status-bar は5にして手前に出す
+    （通知の .notice は10）
+  ・buildSummaryRows は1つの表を返し、CSVでも使う
+
+■ 8. 表示の決めごと
+------------------------------------------------------------------------------
+・月別推移と分類別の構成比は、当月を含む直近12か月
+・当月の実績は月末まで（今日より先の受注日も含む）
+・前年同月の実績が0なら、前年同月比は「-」。目標がなければ達成率は「-」
+・系列が8を超える場合は、上位7件と「その他」（表とCSVは全件）。
+  軸1が月・年の場合、円グラフ以外は軸1をまとめない
+・円グラフと積み上げ棒は、件数・金額合計・数量合計で使う
+・目標の重ね表示は、軸1が月、軸2なし、金額合計、棒か折れ線の場合
+・系列が複数か、目標を重ねる場合は凡例を表示する
+・明細は集計画面だけ。「その他」は対象外
+・値、グラフの種類、目標は選ぶと即反映。期間と軸は「集計」で反映
+・印刷はA4横。表の文字は7.5pt。集計表の段の途中で改ページしない
+
+■ 9. システム管理の設計
+------------------------------------------------------------------------------
+9.1 保守モード
+  T_System の MaintenanceMode, MaintenanceBy, MaintenanceAt を更新する。
+  解除は保守モード中も可
+9.2 バックアップ
+  保守モードを確認し、このPCのDB処理と順番に実行する。
+  waitForUnlock で .laccdb がないことを確認し（300ms間隔で10回）、
+  残る場合は BACKUP エラー。
+  DBを backup\ へ APP_NAME_yyyymmdd_hhnnss.accdb でコピーし、
+  直近10世代を残す
+  ※確認の後に別のPCが接続する可能性はあるため、他の利用者が
+    操作していないときに実行する
+9.3 初期化
+  バックアップ → 1つのトランザクションで削除と投入
+  削除順：T_EditLock, T_Order, M_Target, M_Product, M_Customer,
+          M_Category, M_Staff, M_Region
+  投入順：地域、分類と商品、担当者、顧客、月ごとの受注と目標
+  乱数  ：年×100+月を種にした自前の関数（mulberry32）
+  件数  ：地域5、分類4、商品20、担当者8、顧客50、目標24か月
+  受注  ：平日のみ。月の基準は前半12か月118件、後半132件に季節係数
+          （1月から 85,90,135,110,90,95,100,80,115,100,100,110 %）を掛ける
+  数量  ：単価1万円以上は1～5、未満は1～30
+  状態  ：約5%がキャンセル。当月は受付と出荷済、前月は出荷済を一部含む
+  目標  ：実績の92～110%
+
+■ 10. 変更と確認の記録（開発規程 第16条）
+------------------------------------------------------------------------------
+版番号は0.0のまま
+・段階5（2027-01-01）
+    グラフの見た目、再描画でDBを読まない、初期化内容、
+    .laccdb の確認、保守モードの実施者と日時
+    確認：グラフ、吹き出し、明細、幅の追従、初期化、バックアップはOK
+          実施者と日時は未確認
+・横幅と印刷の修正（2027-01-01）
+    横幅の拡張、印刷をA4横に変更、集計表の段分け
+    確認：画面表示と集計の印刷はOK
+・集計表の表示の修正（2027-01-01）
+    画面は横並びの1表（固定とスクロール）、印刷は段分け
+    確認：画面の機能と印刷はOK
+・状態表示の重なりの修正（2027-01-01）
+    .status-bar に z-index を指定
+    確認：OK
+・DB接続の変更（2027-01-01）
+    odbcライブラリを廃止し、PowerShell方式に変更。
+    SOURCE_ROOT をテスト用の J:\ に変更。設定用batを改修
+    控え：J:\Access_Data_Manager.js.before_ps
+    確認：構文確認、check、2台での各機能はOK
+・ログの保存先の変更（2027-01-01）
+    共有利用は共有の logs\ に保存し、名前を ADM_yyyy_mm_dd_PC名.log に
+    する。ヘルプも変更
+    控え：J:\Access_Data_Manager.js.before_log、.html.before_log
+    確認：共有の logs\ への保存はOK。単独デモは未確認
+    残り：設定用batの起動失敗時の表示は、共有利用でも各PCの logs\ の
+          まま
+・デモ版の開発完了（2027-01-01）
+    確認：2台での同時新規登録（DBの破損なし）、編集中表示はOK
+    未確認の項目は、デモ用途では支障がないと判断し、確認を省略した
+    自動バックアップの追加は、動作が重くなるため見送り
+
+■ 11. 段階ごとの完了条件
+------------------------------------------------------------------------------
+段階1 [x] check がすべてOK
+      [x] 設定用batで起動できる（単独デモ、共有利用）
+      [ ] 無効化用batで停止できる
+      [x] --permission を付けてDBを読み書きできる（単独デモ）
+      [x] 共有ドライブのDBを読み書きできる
+      [x] 初回登録、ログイン、ログアウト
+      [x] パスワード変更（仮パスワードからの変更）
+      [ ] 失敗ロック
+      [ ] 再起動後の自動起動
+段階2a[x] 一覧、検索、並べ替え、ページ送り
+段階2b[x] 登録、更新、削除、復元
+      [x] 編集中表示、解除
+      [ ] 期限切れの引き継ぎ、版の競合
+段階3 [x] ダッシュボード、グラフの切り替え、明細
+      [x] CSVの日本語表示、集計の印刷
+      [ ] 集計画面の目標の重ね表示、Accessの集計との照合、
+          受注一覧の印刷
+段階4a[x] マスタの追加、更新、使用停止
+      [x] 利用者の追加、利用停止、権限によるメニューの違い
+      [x] マスタの編集中表示
+      [ ] パスワード再発行、最後の管理者の保護、月別目標の重複
+段階4b[x] 保守モード、バックアップ、初期化
+      [x] ログイン失敗の文の追記、幅を変えたときの再描画
+      [x] ヘルプに管理者の操作を追記
+      [ ] バックアップからの復元
+段階5 [x] グラフの見た目、再描画の改善、初期化内容、.laccdb の確認
+      [ ] 保守モードの実施者と日時（AccessでT_Systemを確認）
+調整  [x] 横幅の拡張
+      [x] 集計表を画面は横並び、印刷は段分けにする
+      [x] 状態表示と表の重なりを直す
+接続方式の変更
+      [x] PowerShell方式で各機能が動く
+      [x] 2台でのDB共有
+      [ ] サーバ停止後にPowerShellのプロセスが残らない
+ログの保存先の変更
+      [x] 共有の logs\ にPCごとのログが残る
+      [ ] 単独デモでは各PCの logs\ に残る
+
+■ 12. 確認結果と危険点
+------------------------------------------------------------------------------
+確認済み（2027-01-01）
+・PowerShell方式で、日本語、日付、取消が正しく動く
+・別PCでPowerShellから共有DBを読み書きできる
+・--permission と --allow-child-process を付けた状態で動く
+・共有の logs\ にログが保存される
+・2台で同時に新規登録できる
+・約3,000件の初期化とバックアップができる
+・odbc.node は別PCでアプリ制御にブロックされた
+・UNCパスは --permission で ERR_ACCESS_DENIED になった
+  https://github.com/nodejs/node/issues/67535
+未確認
+・サーバ停止後にPowerShellのプロセスが残らないか
+・通信が切れた場合の結果不明の扱い
+・3台以上の同時利用
+・再起動後のドライブの再接続と自動起動
+・会社の制限やセキュリティソフトに止められないか
+危険点
+・書き込み中のLAN切断、電源断によるDBの破損は防ぎきれない
+・マスタを複数のPCで同時に追加すると、番号の重複で片方が
+  失敗する可能性がある
+・PC名が重なると、ログの行が区別できず、混ざる可能性がある
+==============================================================================

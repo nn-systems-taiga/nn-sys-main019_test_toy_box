@@ -1,0 +1,312 @@
+﻿<!-- Access_Data_Manager_ver0.0「Access_Data_Manager：画面」 -->
+<!-- 使用タグ一覧：html, head, meta, title, link, script, body, header, nav, main, section, footer, h1, h2, h3, p, div, span, form, label,
+     input, select, option, textarea, button, table, thead, tbody, tr, th, ul, li, dl, dt, dd, dialog -->
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Access_Data_Manager</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="Access_Data_Manager.css">
+    <script src="Access_Data_Manager.js" defer></script>
+</head>
+<body>
+
+<!-- --------------------------------------------------------------------------------------------------------------------------------------------- -->
+<!-- ヘッダー 開始 -->
+<!-- --------------------------------------------------------------------------------------------------------------------------------------------- -->
+<header class="app-header">
+    <h1>データ管理デモ</h1>
+    <nav id="mainMenu" class="main-menu" hidden>
+        <button type="button" id="btnNavDashboard" data-view="viewDashboard">ダッシュボード</button>
+        <button type="button" id="btnNavOrderList" data-view="viewOrderList">受注一覧</button>
+        <button type="button" id="btnNavSummary" data-view="viewSummary">集計・グラフ</button>
+        <button type="button" id="btnNavMaster" data-view="viewMaster" class="admin-only" hidden>マスタ管理</button>
+        <button type="button" id="btnNavUser" data-view="viewUser" class="admin-only" hidden>利用者管理</button>
+        <button type="button" id="btnNavSystem" data-view="viewSystem" class="admin-only" hidden>システム管理</button>
+        <button type="button" id="btnNavPassword" data-view="viewPassword">パスワード変更</button>
+        <button type="button" id="btnNavHelp" data-view="viewHelp">ヘルプ</button>
+        <button type="button" id="btnLogout">ログアウト</button>
+    </nav>
+</header>
+<div id="labelNotice" class="notice" role="status" aria-live="polite" hidden></div>
+<!-- --------------------------------------------------------------------------------------------------------------------------------------------- -->
+<!-- ヘッダー 終了 -->
+<!-- --------------------------------------------------------------------------------------------------------------------------------------------- -->
+
+<main>
+<!-- --------------------------------------------------------------------------------------------------------------------------------------------- -->
+<!-- 認証画面 開始 -->
+<!-- --------------------------------------------------------------------------------------------------------------------------------------------- -->
+<section id="viewSetup" class="view narrow" hidden>
+    <h2>初回管理者登録</h2>
+    <form id="formSetup">
+        <div class="field"><label for="inputSetupId">個人ID</label><input type="text" id="inputSetupId" maxlength="20" autocomplete="username" required></div>
+        <div class="field"><label for="inputSetupName">表示名</label><input type="text" id="inputSetupName" maxlength="50" required></div>
+        <div class="field"><label for="inputSetupPassword">パスワード（8～64文字）</label><input type="password" id="inputSetupPassword" minlength="8" maxlength="64" autocomplete="new-password" required></div>
+        <div class="field"><label for="inputSetupConfirm">パスワード（確認）</label><input type="password" id="inputSetupConfirm" minlength="8" maxlength="64" autocomplete="new-password" required></div>
+        <div class="actions"><button type="submit" id="btnSetup" class="primary">登録する</button></div>
+    </form>
+</section>
+
+<section id="viewLogin" class="view narrow" hidden>
+    <h2>ログイン</h2>
+    <form id="formLogin">
+        <div class="field"><label for="inputLoginId">個人ID</label><input type="text" id="inputLoginId" maxlength="20" autocomplete="username" required></div>
+        <div class="field"><label for="inputLoginPassword">パスワード</label><input type="password" id="inputLoginPassword" maxlength="64" autocomplete="current-password" required></div>
+        <div class="actions"><button type="submit" id="btnLogin" class="primary">ログイン</button></div>
+    </form>
+</section>
+
+<section id="viewPassword" class="view narrow" hidden>
+    <h2>パスワード変更</h2>
+    <form id="formPassword">
+        <div class="field"><label for="inputCurrentPassword">現在のパスワード</label><input type="password" id="inputCurrentPassword" maxlength="64" autocomplete="current-password" required></div>
+        <div class="field"><label for="inputNewPassword">新しいパスワード（8～64文字）</label><input type="password" id="inputNewPassword" minlength="8" maxlength="64" autocomplete="new-password" required></div>
+        <div class="field"><label for="inputNewConfirm">新しいパスワード（確認）</label><input type="password" id="inputNewConfirm" minlength="8" maxlength="64" autocomplete="new-password" required></div>
+        <div class="actions"><button type="submit" id="btnPassword" class="primary">変更する</button></div>
+    </form>
+</section>
+<!-- --------------------------------------------------------------------------------------------------------------------------------------------- -->
+<!-- 認証画面 終了 -->
+<!-- --------------------------------------------------------------------------------------------------------------------------------------------- -->
+
+<!-- --------------------------------------------------------------------------------------------------------------------------------------------- -->
+<!-- ダッシュボード 開始 -->
+<!-- --------------------------------------------------------------------------------------------------------------------------------------------- -->
+<section id="viewDashboard" class="view" hidden>
+    <h2>ダッシュボード</h2>
+    <dl class="card-list">
+        <div class="card"><dt>今月の売上金額</dt><dd id="labelSales">-</dd></div>
+        <div class="card"><dt>今月の受注件数</dt><dd id="labelCount">-</dd></div>
+        <div class="card"><dt>目標達成率</dt><dd id="labelAchievement">-</dd></div>
+        <div class="card"><dt>前年同月比</dt><dd id="labelYearRatio">-</dd></div>
+    </dl>
+    <h3>月別の売上と目標</h3>
+    <div id="chartMonthly" class="chart"></div>
+    <h3>分類別の構成比</h3>
+    <div id="chartCategory" class="chart"></div>
+</section>
+<!-- --------------------------------------------------------------------------------------------------------------------------------------------- -->
+<!-- ダッシュボード 終了 -->
+<!-- --------------------------------------------------------------------------------------------------------------------------------------------- -->
+
+<!-- --------------------------------------------------------------------------------------------------------------------------------------------- -->
+<!-- 受注一覧 開始 -->
+<!-- --------------------------------------------------------------------------------------------------------------------------------------------- -->
+<section id="viewOrderList" class="view" hidden>
+    <h2>受注一覧</h2>
+    <form id="formSearch" class="filter">
+        <div class="field"><label for="inputDateFrom">受注日（開始）</label><input type="date" id="inputDateFrom"></div>
+        <div class="field"><label for="inputDateTo">受注日（終了）</label><input type="date" id="inputDateTo"></div>
+        <div class="field"><label for="inputCustomerName">顧客名（部分一致）</label><input type="text" id="inputCustomerName" maxlength="50"></div>
+        <div class="field"><label for="selectSearchCategory">分類</label><select id="selectSearchCategory"></select></div>
+        <div class="field"><label for="selectSearchProduct">商品</label><select id="selectSearchProduct"></select></div>
+        <div class="field"><label for="selectSearchStaff">担当者</label><select id="selectSearchStaff"></select></div>
+        <div class="field"><label for="selectSearchRegion">地域</label><select id="selectSearchRegion"></select></div>
+        <div class="field"><label for="selectSearchStatus">状態</label><select id="selectSearchStatus"><option value="">すべて</option><option>受付</option><option>出荷済</option><option>完了</option><option>キャンセル</option></select></div>
+        <div class="field"><label for="inputAmountMin">金額（下限）</label><input type="number" id="inputAmountMin" min="0" step="1"></div>
+        <div class="field"><label for="inputAmountMax">金額（上限）</label><input type="number" id="inputAmountMax" min="0" step="1"></div>
+        <div class="field check admin-only" hidden><input type="checkbox" id="checkDeleted"><label for="checkDeleted">削除済みを表示</label></div>
+        <div class="actions"><button type="submit" id="btnSearch" class="primary">検索</button><button type="reset" id="btnSearchClear">条件クリア</button></div>
+    </form>
+    <div class="toolbar">
+        <button type="button" id="btnOrderNew" class="primary">新規登録</button>
+        <button type="button" id="btnOrderCsv">CSV出力</button>
+        <button type="button" id="btnOrderPrint">印刷</button>
+        <span id="labelSearchCount"></span>
+    </div>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th><button type="button" class="sort-button" data-sort="OrderID">番号</button></th>
+                    <th><button type="button" class="sort-button" data-sort="OrderDate">受注日</button></th>
+                    <th><button type="button" class="sort-button" data-sort="CustomerName">顧客</button></th>
+                    <th><button type="button" class="sort-button" data-sort="ProductName">商品</button></th>
+                    <th><button type="button" class="sort-button" data-sort="StaffName">担当者</button></th>
+                    <th><button type="button" class="sort-button" data-sort="Quantity">数量</button></th>
+                    <th><button type="button" class="sort-button" data-sort="UnitPrice">単価</button></th>
+                    <th><button type="button" class="sort-button" data-sort="Amount">金額</button></th>
+                    <th><button type="button" class="sort-button" data-sort="Status">状態</button></th>
+                    <th class="no-print">操作</th>
+                </tr>
+            </thead>
+            <tbody id="orderRows"></tbody>
+        </table>
+    </div>
+    <div class="pager">
+        <button type="button" id="btnPagePrev">前へ</button>
+        <span id="labelPage">1 / 1</span>
+        <button type="button" id="btnPageNext">次へ</button>
+    </div>
+</section>
+<!-- --------------------------------------------------------------------------------------------------------------------------------------------- -->
+<!-- 受注一覧 終了 -->
+<!-- --------------------------------------------------------------------------------------------------------------------------------------------- -->
+
+<!-- --------------------------------------------------------------------------------------------------------------------------------------------- -->
+<!-- 受注入力 開始 -->
+<!-- --------------------------------------------------------------------------------------------------------------------------------------------- -->
+<section id="viewOrderEdit" class="view narrow" hidden>
+    <h2 id="labelOrderTitle">受注入力</h2>
+    <p id="labelLockInfo" class="lock-info" hidden></p>
+    <form id="formOrder">
+        <div class="field"><label for="inputOrderDate">受注日</label><input type="date" id="inputOrderDate" required></div>
+        <div class="field"><label for="selectOrderCustomer">顧客</label><select id="selectOrderCustomer" required></select></div>
+        <div class="field"><label for="selectOrderProduct">商品</label><select id="selectOrderProduct" required></select></div>
+        <div class="field"><label for="selectOrderStaff">担当者</label><select id="selectOrderStaff" required></select></div>
+        <div class="field"><label for="inputQuantity">数量</label><input type="number" id="inputQuantity" min="1" max="9999" step="1" required></div>
+        <div class="field"><label for="inputUnitPrice">単価（円）</label><input type="number" id="inputUnitPrice" min="0" max="9999999" step="1" required></div>
+        <div class="field"><span>金額（円）</span><span id="labelAmount" class="amount">0</span></div>
+        <div class="field"><label for="selectOrderStatus">状態</label><select id="selectOrderStatus"><option>受付</option><option>出荷済</option><option>完了</option><option>キャンセル</option></select></div>
+        <div class="field"><label for="inputNote">備考（200文字以内）</label><textarea id="inputNote" maxlength="200" rows="3"></textarea></div>
+        <div class="actions">
+            <button type="submit" id="btnOrderSave" class="primary">保存</button>
+            <button type="button" id="btnOrderDelete" class="danger">削除</button>
+            <button type="button" id="btnOrderCancel">戻る</button>
+        </div>
+    </form>
+</section>
+<!-- --------------------------------------------------------------------------------------------------------------------------------------------- -->
+<!-- 受注入力 終了 -->
+<!-- --------------------------------------------------------------------------------------------------------------------------------------------- -->
+
+<!-- --------------------------------------------------------------------------------------------------------------------------------------------- -->
+<!-- 集計・グラフ 開始 -->
+<!-- --------------------------------------------------------------------------------------------------------------------------------------------- -->
+<section id="viewSummary" class="view" hidden>
+    <h2>集計・グラフ</h2>
+    <form id="formSummary" class="filter">
+        <div class="field"><label for="inputSummaryFrom">受注日（開始）</label><input type="date" id="inputSummaryFrom"></div>
+        <div class="field"><label for="inputSummaryTo">受注日（終了）</label><input type="date" id="inputSummaryTo"></div>
+        <div class="field"><label for="selectAxisMain">軸1</label><select id="selectAxisMain"><option value="month">月</option><option value="year">年</option><option value="category">分類</option><option value="product">商品</option><option value="customer">顧客</option><option value="staff">担当者</option><option value="region">地域</option></select></div>
+        <div class="field"><label for="selectAxisSub">軸2</label><select id="selectAxisSub"><option value="">なし</option><option value="month">月</option><option value="year">年</option><option value="category">分類</option><option value="product">商品</option><option value="customer">顧客</option><option value="staff">担当者</option><option value="region">地域</option></select></div>
+        <div class="field"><label for="selectValue">値</label><select id="selectValue"><option value="amount">金額合計</option><option value="quantity">数量合計</option><option value="count">件数</option><option value="average">平均金額</option></select></div>
+        <div class="field"><label for="selectChartType">グラフ</label><select id="selectChartType"><option value="bar">棒</option><option value="hbar">横棒</option><option value="line">折れ線</option><option value="pie">円</option><option value="stack">積み上げ棒</option></select></div>
+        <div class="field check"><input type="checkbox" id="checkTarget"><label for="checkTarget">目標を重ねる</label></div>
+        <div class="actions"><button type="submit" id="btnSummary" class="primary">集計</button><button type="button" id="btnSummaryCsv">CSV出力</button><button type="button" id="btnSummaryPrint">印刷</button></div>
+    </form>
+    <div id="chartSummary" class="chart"></div>
+    <div class="table-wrap"><table id="summaryTable"></table></div>
+    <div id="detailArea" hidden>
+        <h3 id="labelDetailTitle">明細</h3>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>番号</th><th>受注日</th><th>顧客</th><th>商品</th><th>担当者</th><th>数量</th><th>単価</th><th>金額</th><th>状態</th></tr></thead>
+                <tbody id="detailRows"></tbody>
+            </table>
+        </div>
+    </div>
+</section>
+<!-- --------------------------------------------------------------------------------------------------------------------------------------------- -->
+<!-- 集計・グラフ 終了 -->
+<!-- --------------------------------------------------------------------------------------------------------------------------------------------- -->
+
+<!-- --------------------------------------------------------------------------------------------------------------------------------------------- -->
+<!-- 管理画面 開始 -->
+<!-- --------------------------------------------------------------------------------------------------------------------------------------------- -->
+<section id="viewMaster" class="view" hidden>
+    <h2>マスタ管理</h2>
+    <div class="toolbar">
+        <label for="selectMasterType">対象</label>
+        <select id="selectMasterType"><option value="M_Product">商品</option><option value="M_Category">分類</option><option value="M_Customer">顧客</option><option value="M_Staff">担当者</option><option value="M_Region">地域</option><option value="M_Target">月別目標</option></select>
+        <button type="button" id="btnMasterNew" class="primary">新規登録</button>
+    </div>
+    <form id="formMaster" class="filter" hidden>
+        <div id="masterFields" class="field-group"></div>
+        <div class="field check"><input type="checkbox" id="checkMasterActive" checked><label for="checkMasterActive">使用中</label></div>
+        <div class="actions"><button type="submit" id="btnMasterSave" class="primary">保存</button><button type="button" id="btnMasterCancel">キャンセル</button></div>
+    </form>
+    <div class="table-wrap"><table id="masterTable"></table></div>
+</section>
+
+<section id="viewUser" class="view" hidden>
+    <h2>利用者管理</h2>
+    <div class="toolbar"><button type="button" id="btnUserNew" class="primary">利用者を追加</button></div>
+    <form id="formUser" class="filter" hidden>
+        <div class="field"><label for="inputUserId">個人ID</label><input type="text" id="inputUserId" maxlength="20" autocomplete="off" required></div>
+        <div class="field"><label for="inputUserName">表示名</label><input type="text" id="inputUserName" maxlength="50" autocomplete="off" required></div>
+        <div class="field"><label for="selectUserRole">権限</label><select id="selectUserRole"><option value="user">一般利用者</option><option value="admin">管理者</option></select></div>
+        <div class="field"><label for="inputTempPassword">仮パスワード（追加・再発行時）</label><input type="password" id="inputTempPassword" minlength="8" maxlength="64" autocomplete="new-password"></div>
+        <div class="field check"><input type="checkbox" id="checkUserActive" checked><label for="checkUserActive">利用中</label></div>
+        <div class="actions">
+            <button type="submit" id="btnUserSave" class="primary">保存</button>
+            <button type="button" id="btnUserReissue">パスワード再発行</button>
+            <button type="button" id="btnUserCancel">キャンセル</button>
+        </div>
+    </form>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>個人ID</th><th>表示名</th><th>権限</th><th>利用状態</th><th>操作</th></tr></thead>
+            <tbody id="userRows"></tbody>
+        </table>
+    </div>
+</section>
+
+<section id="viewSystem" class="view narrow" hidden>
+    <h2>システム管理</h2>
+    <h3>保守モード</h3>
+    <p id="labelMaintenance">-</p>
+    <div class="actions"><button type="button" id="btnMaintenanceOn">開始</button><button type="button" id="btnMaintenanceOff">解除</button></div>
+    <h3>バックアップと初期化（保守モード中のみ）</h3>
+    <div class="actions"><button type="button" id="btnBackup">バックアップ</button><button type="button" id="btnInitialize" class="danger">デモデータを初期化</button></div>
+</section>
+<!-- --------------------------------------------------------------------------------------------------------------------------------------------- -->
+<!-- 管理画面 終了 -->
+<!-- --------------------------------------------------------------------------------------------------------------------------------------------- -->
+
+<!-- --------------------------------------------------------------------------------------------------------------------------------------------- -->
+<!-- ヘルプ 開始 -->
+<!-- --------------------------------------------------------------------------------------------------------------------------------------------- -->
+<section id="viewHelp" class="view" hidden>
+    <h2>ヘルプ</h2>
+    <h3>保存するデータと場所</h3>
+    <ul>
+        <li>受注、マスタ、利用者（パスワードはハッシュ化）：共有ディスクの ADM\data\</li>
+        <li>プログラムのコピー：%LOCALAPPDATA%\Access_Data_Manager\</li>
+        <li>操作ログ（PC名ごと）：共有利用は共有ディスクの ADM\logs\、単独デモは上記フォルダー内の logs\</li>
+        <li>単独デモのDBとバックアップ：上記フォルダー内の data\ と backup\</li>
+    </ul>
+    <h3>管理者の操作</h3>
+    <ul>
+        <li>バックアップと初期化は、システム管理で保守モードを開始してから実行します。終了後は保守モードを解除します。</li>
+        <li>バックアップは直近10世代を残します。</li>
+        <li>初期化は受注とマスタを作り直します。利用者は残ります。</li>
+        <li>戻す場合は、利用者全員の終了とサーバの停止を確認し、バックアップを Access_Data_Manager.accdb の名前で data フォルダーへコピーします。</li>
+    </ul>
+    <h3>削除方法</h3>
+    <p>Auto_Start_ADM_Release.bat でサーバを無効化してから、該当するフォルダーを削除します。共有ディスクのデータは、管理者が利用者全員の終了を確認して削除します。</p>
+    <h3>困ったとき</h3>
+    <ul>
+        <li>「編集中」と表示される場合は、表示された利用者の保存を待ちます。</li>
+        <li>保存結果が分からない場合は、再実行する前に一覧を確認します。</li>
+        <li>情報漏えいや不審な動作の疑いがある場合は使用を止め、開発責任者と情報システム部門へ報告します。</li>
+    </ul>
+</section>
+<!-- --------------------------------------------------------------------------------------------------------------------------------------------- -->
+<!-- ヘルプ 終了 -->
+<!-- --------------------------------------------------------------------------------------------------------------------------------------------- -->
+</main>
+
+<!-- --------------------------------------------------------------------------------------------------------------------------------------------- -->
+<!-- 確認画面と状態表示 開始 -->
+<!-- --------------------------------------------------------------------------------------------------------------------------------------------- -->
+<dialog id="confirmDialog">
+    <h2 id="labelConfirmTitle">確認</h2>
+    <p id="labelConfirmMessage"></p>
+    <div class="actions"><button type="button" id="btnConfirmOk" class="primary">OK</button><button type="button" id="btnConfirmCancel">キャンセル</button></div>
+</dialog>
+<footer class="status-bar">
+    <span>接続：<span id="labelStatusConnection">確認中</span></span>
+    <span>利用者：<span id="labelStatusUser">-</span></span>
+    <span>版：<span id="labelStatusVersion">-</span></span>
+    <span>保守モード：<span id="labelStatusMaintenance">-</span></span>
+</footer>
+<!-- --------------------------------------------------------------------------------------------------------------------------------------------- -->
+<!-- 確認画面と状態表示 終了 -->
+<!-- --------------------------------------------------------------------------------------------------------------------------------------------- -->
+</body>
+</html>

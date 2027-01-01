@@ -1,0 +1,33 @@
+net use J: \\test\ADM /persistent:yes
+Test-Path J:\app
+
+net use J: /delete
+
+
+
+
+
+
+
+
+
+Test-Path J:\data\Access_Data_Manager.accdb
+
+
+$c = New-Object System.Data.Odbc.OdbcConnection("Driver={Microsoft Access Driver (*.mdb, *.accdb)};DBQ=J:\data\Access_Data_Manager.accdb;")
+$c.Open()
+$cmd = $c.CreateCommand()
+$cmd.CommandText = "SELECT SchemaVersion FROM T_System WHERE SystemID = 1"
+$cmd.ExecuteScalar()
+$c.Close()
+$ExecutionContext.SessionState.LanguageMode
+
+
+node --permission --allow-child-process -e "console.log(require('child_process').execFileSync('powershell.exe',['-NoProfile','-Command','`$ExecutionContext.SessionState.LanguageMode']).toString())"
+
+
+
+
+
+
+
